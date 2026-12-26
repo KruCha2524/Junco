@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>เกมจับคู่พยัญชนะ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Mali', 'Comic Sans MS', cursive, sans-serif;
+            background-color: #d1f2eb; 
+            /* ภาพพื้นหลังสำหรับหน้าเล่นเกม (In-game) */
+            background-image: linear-gradient(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4)), url('data/bgingame.gif'); 
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            margin: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+            user-select: none;
+        }
+
+        #app-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .home-bg {
+            /* ภาพพื้นหลังสำหรับหน้าแรก (Home Screen) */
+            background-image: url('data/bg.gif');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+
+        #game-container {
+            display: none; 
+            flex-direction: column;
+            height: 100vh;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        #board {
+            flex-grow: 1;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 10px;
+            padding: 5px;
+            perspective: 1000px;
+            max-height: calc(100% - 70px);
+        }
+
+        @media (min-aspect-ratio: 1/1) {
+            #board {
+                grid-template-columns: repeat(4, 1fr);
+                grid-template-rows: repeat(3, 1fr);
+            }
+        }
+
+        .card-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+            border-radius: 16px;
+        }
+
+        .card-inner {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.5s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            border-radius: 16px;
+        }
+
+        .card-container.flipped .card-inner { transform: rotateY(180deg); }
+        .card-container.matched .card-inner {
+            box-shadow: 0 0 15px 5px rgba(255, 215, 0, 0.6);
+            animation: pulse-glow 1.5s infinite alternate;
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border: 4px solid #fff;
+            overflow: hidden;
+        }
+
+        .card-back {
+            background: linear-gradient(135deg, #fdfefe, #df91ab);
+            transform: rotateY(0deg);
+        }
+        
+        .card-back::after {
+            content: '❓';
+            opacity: 0.6;
+            font-size: clamp(2rem, 8vw, 3.5rem);
+            color: #8b3a52;
+        }
+
+        .card-front {
+            transform: rotateY(180deg);
+            background-color: white;
+            text-align: center;
+            line-height: 1.1;
+        }
+
+        .letter-text { font-size: clamp(2.5rem, 12vw, 5rem); font-weight: bold; color: #333; text-shadow: 2px 2px 0px rgba(255,255,255,0.8); }
+        .picture-emoji { font-size: clamp(2rem, 8vw, 3.5rem); }
+        .picture-word { font-size: clamp(1rem, 4vw, 1.5rem); font-weight: bold; color: #333; background: rgba(255,255,255,0.7); padding: 2px 8px; border-radius: 15px; margin-top: 5px; }
+
+        @keyframes pulse-glow {
+            0% { transform: rotateY(180deg) scale(1); box-shadow: 0 0 10px 2px rgba(255, 215, 0, 0.4); }
+            100% { transform: rotateY(180deg) scale(1.05); box-shadow: 0 0 20px 6px rgba(255, 215, 0, 0.8); }
+        }
+
+        @keyframes float-up-down {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-float { animation: float-up-down 3s ease-in-out infinite; }
+        
+        .screen-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        
+        .screen-hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        .modal-box {
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            transform: scale(0.9);
+            transition: transform 0.3s;
+        }
+        .screen-overlay:not(.screen-hidden) .modal-box { transform: scale(1); }
+
+        #fx-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            pointer-events: none;
+            z-index: 40;
+        }
+
+        .btn-game {
+            transition: all 0.1s;
+            position: relative;
+        }
+        .btn-game:active {
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 0 !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+
+        <div id="home-screen" class="screen-overlay home-bg bg-[#c0f0e3]">
+            <div class="absolute inset-0 bg-white/40"></div>
+            
+            <div class="relative z-10 text-center flex flex-col items-center w-full px-4 max-w-lg mx-auto">
+                <img src="data/banner.png" alt="เกมจับคู่พยัญชนะ" class="w-11/12 max-w-[500px] object-contain drop-shadow-xl mb-6 animate-float" style="animation-delay: 0.2s;">
+                
+                <p class="text-xl text-teal-800 mb-8 font-bold px-6 py-2 bg-white/70 rounded-full shadow-sm border border-teal-200">
+                    ฝึกความจำ สนุกกับการเรียนรู้!
+                </p>
+
+                <div class="flex flex-col gap-4 w-full px-8">
+                    <button onclick="startGame()" class="btn-game bg-gradient-to-b from-yellow-300 to-yellow-500 hover:from-yellow-400 hover:to-yellow-600 text-yellow-900 font-bold text-3xl py-4 rounded-2xl shadow-[0_6px_0_#b47509] border-2 border-yellow-200 flex items-center justify-center gap-2 w-full">
+                        <span>▶️</span> เริ่มเกม
+                    </button>
+                    
+                    <button onclick="showModal('rules-modal')" class="btn-game bg-gradient-to-b from-blue-300 to-blue-500 hover:from-blue-400 hover:to-blue-600 text-white font-bold text-2xl py-3 rounded-2xl shadow-[0_6px_0_#1e3a8a] border-2 border-blue-200 flex items-center justify-center gap-2 w-full mt-2">
+                        <span>📖</span> วิธีเล่น
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <button onclick="showModal('settings-modal')" class="fixed bottom-6 right-6 bg-teal-500 hover:bg-teal-600 text-white w-14 h-14 rounded-full flex items-center justify-center text-3xl shadow-[0_4px_0_#0f766e] border-2 border-white z-[100] btn-game">
+            🔊
+        </button>
+
+        <div id="game-container">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center bg-white/90 backdrop-blur-md p-2 md:p-3 rounded-2xl shadow-sm border-2 border-[#a3e4d7] mb-2 z-10 gap-2">
+                
+                <div class="flex items-center gap-2 md:gap-4 w-full md:w-auto justify-center md:justify-start">
+                    <div class="bg-yellow-100 px-4 py-2 rounded-xl border-2 border-yellow-400 flex items-center gap-2 shadow-inner">
+                        <span class="text-xl md:text-2xl">⭐</span>
+                        <span class="text-sm font-bold text-yellow-800">คะแนน:</span>
+                        <span id="score" class="font-bold text-yellow-700 text-xl md:text-2xl min-w-[30px] text-center">0</span>
+                    </div>
+                    <div class="bg-blue-100 px-4 py-2 rounded-xl border-2 border-blue-400 flex items-center gap-2 shadow-inner transition-colors duration-300" id="timer-box">
+                        <span class="text-xl md:text-2xl">⏱️</span>
+                        <span class="text-sm font-bold text-blue-800">เวลา:</span>
+                        <span id="timer-display" class="font-bold text-blue-700 text-xl md:text-2xl min-w-[30px] text-center">60</span>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 w-full md:w-auto justify-center md:justify-end">
+                    <button onclick="pauseGame()" class="btn-game bg-red-400 hover:bg-red-500 text-white px-4 py-2 rounded-xl font-bold shadow-[0_4px_0_#991b1b] flex items-center gap-1 text-sm md:text-base">
+                        <span>⏸️</span> หยุดเกม
+                    </button>
+                    <button onclick="confirmRestart()" class="btn-game bg-orange-400 hover:bg-orange-500 text-white px-4 py-2 rounded-xl font-bold shadow-[0_4px_0_#9a3412] flex items-center gap-1 text-sm md:text-base">
+                        <span>🔄</span> เริ่มใหม่
+                    </button>
+                    <button onclick="confirmHome()" class="btn-game bg-purple-400 hover:bg-purple-500 text-white px-4 py-2 rounded-xl font-bold shadow-[0_4px_0_#581c87] flex items-center gap-1 text-sm md:text-base">
+                        <span>🏠</span> กลับหน้าหลัก
+                    </button>
+                </div>
+            </div>
+
+            <div id="board"></div>
+        </div>
+
+        <canvas id="fx-canvas"></canvas>
+
+        <div id="rules-modal" class="screen-overlay bg-black/50 screen-hidden z-[80]">
+            <div class="modal-box p-6 w-11/12 max-w-sm border-8 border-blue-300">
+                <h2 class="text-3xl font-bold text-center text-blue-600 mb-4">วิธีเล่น</h2>
+                <div class="bg-blue-50 p-3 rounded-xl mb-4 text-blue-800 text-center font-bold">
+                    จับคู่ตัวอักษรกับรูปให้ครบก่อนหมดเวลา!
+                </div>
+                <ul class="space-y-3 text-lg text-gray-700 font-medium mb-6">
+                    <li class="flex items-center gap-3"><span>👆</span> แตะการ์ดเพื่อเปิดทีละ 2 ใบ</li>
+                    <li class="flex items-center gap-3"><span>✅</span> ถ้าตรงกันจะได้คะแนน</li>
+                    <li class="flex items-center gap-3"><span>⏱️</span> ระวังเวลาหมดนะ!</li>
+                </ul>
+                <button onclick="hideModal('rules-modal')" class="btn-game w-full bg-blue-500 text-white font-bold text-xl py-3 rounded-xl shadow-[0_4px_0_#1e3a8a]">
+                    เข้าใจแล้ว 👍
+                </button>
+            </div>
+        </div>
+
+        <div id="pause-modal" class="screen-overlay bg-black/60 screen-hidden z-[60]">
+            <div class="modal-box p-8 w-10/12 max-w-xs border-8 border-red-300 text-center">
+                <h2 class="text-4xl font-bold text-red-500 mb-6">หยุดพักเกม ⏸️</h2>
+                <div class="flex flex-col gap-4">
+                    <button onclick="resumeGame()" class="btn-game bg-green-500 text-white font-bold text-2xl py-3 rounded-xl shadow-[0_4px_0_#166534]">
+                        ▶️ เล่นต่อ
+                    </button>
+                    <button onclick="confirmRestart()" class="btn-game bg-orange-400 text-white font-bold text-xl py-2 rounded-xl shadow-[0_4px_0_#9a3412]">
+                        🔄 เริ่มใหม่
+                    </button>
+                    <button onclick="goHome()" class="btn-game bg-gray-400 text-white font-bold text-xl py-2 rounded-xl shadow-[0_4px_0_#4b5563]">
+                        🏠 กลับหน้าหลัก
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="win-modal" class="screen-overlay bg-black/60 screen-hidden z-[60]">
+            <div class="modal-box p-8 w-11/12 max-w-sm border-8 border-yellow-400 text-center">
+                <h2 class="text-4xl font-bold text-orange-500 mb-2">เก่งมาก! 🎉</h2>
+                <div id="stars-container" class="flex justify-center gap-2 my-4 text-5xl"></div>
+                
+                <div class="bg-yellow-50 p-4 rounded-xl border border-yellow-200 mb-6">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-gray-600 font-bold">คะแนน:</span>
+                        <span id="final-score" class="text-2xl font-bold text-yellow-600">0</span>
+                    </div>
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-gray-600 font-bold">เวลาที่เหลือ:</span>
+                        <span id="final-time" class="text-xl font-bold text-blue-600">0 วิ</span>
+                    </div>
+                    <div class="flex justify-between items-center border-t border-yellow-200 pt-2 mt-2">
+                        <span class="text-gray-800 font-bold">รวม:</span>
+                        <span id="total-score" class="text-3xl font-bold text-red-500">0</span>
+                    </div>
+                </div>
+                
+                <div class="flex gap-3">
+                    <button onclick="goHome()" class="btn-game flex-1 bg-gray-300 text-gray-700 font-bold text-xl py-3 rounded-xl shadow-[0_4px_0_#9ca3af]">
+                        หน้าหลัก
+                    </button>
+                    <button onclick="startGame()" class="btn-game flex-[2] bg-green-500 text-white font-bold text-xl py-3 rounded-xl shadow-[0_4px_0_#166534]">
+                        เล่นอีกครั้ง 🔄
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="lose-modal" class="screen-overlay bg-red-900/80 screen-hidden z-[60]">
+            <div class="modal-box p-8 w-11/12 max-w-sm border-8 border-gray-400 text-center bg-gray-100">
+                <div class="text-6xl mb-4">⏰</div>
+                <h2 class="text-4xl font-bold text-gray-700 mb-2">หมดเวลา!</h2>
+                <p class="text-lg text-gray-500 mb-6">ลองใหม่อีกครั้งนะ สู้ๆ ✌️</p>
+                
+                <div class="flex gap-3">
+                    <button onclick="goHome()" class="btn-game flex-1 bg-gray-300 text-gray-700 font-bold text-xl py-3 rounded-xl shadow-[0_4px_0_#9ca3af]">
+                        หน้าหลัก
+                    </button>
+                    <button onclick="startGame()" class="btn-game flex-[2] bg-orange-500 text-white font-bold text-xl py-3 rounded-xl shadow-[0_4px_0_#9a3412]">
+                        ลองใหม่ 🔄
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="settings-modal" class="screen-overlay bg-black/50 screen-hidden z-[110]">
+            <div class="modal-box p-6 w-11/12 max-w-sm border-4 border-teal-400 relative">
+                <h2 class="text-2xl font-bold text-center text-teal-700 mb-6">⚙️ ตั้งค่าเสียง</h2>
+                
+                <div class="mb-4 bg-teal-50 p-3 rounded-xl border border-teal-100">
+                    <label class="flex justify-between font-bold text-gray-700 mb-2">
+                        <span>🎵 เพลงพื้นหลัง</span> <span id="bgm-val">50%</span>
+                    </label>
+                    <input type="range" id="bgm-volume" min="0" max="1" step="0.1" value="0.5" class="w-full accent-teal-500" oninput="updateVolume()">
+                </div>
+                
+                <div class="mb-6 bg-teal-50 p-3 rounded-xl border border-teal-100">
+                    <label class="flex justify-between font-bold text-gray-700 mb-2">
+                        <span>🔊 เอฟเฟกต์ (ตอบถูก/ผิด)</span> <span id="sfx-val">50%</span>
+                    </label>
+                    <input type="range" id="sfx-volume" min="0" max="1" step="0.1" value="0.5" class="w-full accent-teal-500" oninput="updateVolume()">
+                </div>
+                
+                <button onclick="hideModal('settings-modal')" class="btn-game w-full bg-teal-500 hover:bg-teal-600 text-white font-bold text-xl py-3 rounded-xl shadow-[0_4px_0_#0f766e]">
+                    ตกลง
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+        
+        let bgmVolume = 0.5;
+        let sfxVolume = 0.5;
+        
+        const bgmAudio = new Audio('data/bgm.mp3');
+        bgmAudio.loop = true;
+        const homeBgmAudio = new Audio('data/bgm1.mp3');
+        homeBgmAudio.loop = true;
+        const correctAudio = new Audio('data/correct.mp3');
+        const wrongAudio = new Audio('data/wrong.mp3');
+        
+        bgmAudio.volume = bgmVolume;
+        homeBgmAudio.volume = bgmVolume;
+        correctAudio.volume = sfxVolume;
+        wrongAudio.volume = sfxVolume;
+        
+        function initAudio() {
+            if (!audioCtx) audioCtx = new AudioContext();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const homeScreen = document.getElementById('home-screen');
+            if (!homeScreen.classList.contains('screen-hidden')) {
+                if (homeBgmAudio.paused && bgmVolume > 0) {
+                    homeBgmAudio.play().catch(e => console.log("Home BGM play prevented", e));
+                }
+            } else {
+                if (bgmAudio.paused && bgmVolume > 0) {
+                    bgmAudio.play().catch(e => console.log("Game BGM play prevented", e));
+                }
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            if (bgmVolume > 0) {
+                const playPromise = homeBgmAudio.play();
+                if (playPromise !== undefined) {
+                    playPromise.catch(e => {
+                        console.log("เบราว์เซอร์บล็อกการเล่นเสียงอัตโนมัติ ต้องรอผู้ใช้คลิกหน้าจอ", e);
+                        document.addEventListener('click', function firstClick() {
+                            initAudio();
+                            document.removeEventListener('click', firstClick);
+                        }, { once: true });
+                    });
+                }
+            }
+        });
+
+        function playSound(type) {
+            if (sfxVolume <= 0) return;
+            
+            if (type === 'match') {
+                correctAudio.currentTime = 0;
+                correctAudio.play().catch(e => console.log("Play correct.mp3 prevented", e));
+                return;
+            } else if (type === 'mismatch') {
+                wrongAudio.currentTime = 0;
+                wrongAudio.play().catch(e => console.log("Play wrong.mp3 prevented", e));
+                return;
+            }
+
+            if (!audioCtx) initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+            
+            if (type === 'flip') {
+                osc.type = 'sine'; 
+                osc.frequency.setValueAtTime(400, now); 
+                osc.frequency.exponentialRampToValueAtTime(700, now + 0.1);
+                gain.gain.setValueAtTime(0.2 * sfxVolume, now); 
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now); 
+                osc.stop(now + 0.1);
+            } else if (type === 'win') {
+                osc.type = 'triangle';
+                [523, 659, 783, 1046].forEach((f, i) => osc.frequency.setValueAtTime(f, now + i*0.1));
+                gain.gain.setValueAtTime(0.3 * sfxVolume, now); 
+                gain.gain.linearRampToValueAtTime(0, now + 0.6);
+                osc.start(now); 
+                osc.stop(now + 0.6);
+            } else if (type === 'tick') {
+                osc.type = 'square'; 
+                osc.frequency.setValueAtTime(800, now);
+                gain.gain.setValueAtTime(0.05 * sfxVolume, now); 
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                osc.start(now); 
+                osc.stop(now + 0.05);
+            } else if (type === 'lose') {
+                osc.type = 'sawtooth'; 
+                osc.frequency.setValueAtTime(300, now); 
+                osc.frequency.linearRampToValueAtTime(100, now + 1);
+                gain.gain.setValueAtTime(0.3 * sfxVolume, now); 
+                gain.gain.linearRampToValueAtTime(0, now + 1);
+                osc.start(now); 
+                osc.stop(now + 1);
+            }
+        }
+
+        function updateVolume() {
+            bgmVolume = parseFloat(document.getElementById('bgm-volume').value);
+            sfxVolume = parseFloat(document.getElementById('sfx-volume').value);
+            
+            bgmAudio.volume = bgmVolume;
+            homeBgmAudio.volume = bgmVolume;
+            correctAudio.volume = sfxVolume;
+            wrongAudio.volume = sfxVolume;
+            
+            const homeScreen = document.getElementById('home-screen');
+            if (bgmVolume > 0) {
+                if (!homeScreen.classList.contains('screen-hidden') && homeBgmAudio.paused) {
+                    homeBgmAudio.play().catch(e=>{});
+                } else if (homeScreen.classList.contains('screen-hidden') && bgmAudio.paused) {
+                    bgmAudio.play().catch(e=>{});
+                }
+            } else if (bgmVolume === 0) {
+                bgmAudio.pause();
+                homeBgmAudio.pause();
+            }
+            
+            document.getElementById('bgm-val').innerText = Math.round(bgmVolume * 100) + '%';
+            document.getElementById('sfx-val').innerText = Math.round(sfxVolume * 100) + '%';
+        }
+
+        const allPairs = [
+            { letter: 'ก', word: 'ไก่', emoji: '🐔' }, { letter: 'ข', word: 'ไข่', emoji: '🥚' },
+            { letter: 'ค', word: 'ควาย', emoji: '🐃' }, { letter: 'ง', word: 'งู', emoji: '🐍' },
+            { letter: 'จ', word: 'จาน', emoji: '🍽️' }, { letter: 'ช', word: 'ช้าง', emoji: '🐘' },
+            { letter: 'ซ', word: 'โซ่', emoji: '⛓️' }, { letter: 'ด', word: 'เด็ก', emoji: '👦' },
+            { letter: 'ต', word: 'เต่า', emoji: '🐢' }, { letter: 'ถ', word: 'ถุง', emoji: '🛍️' },
+            { letter: 'ท', word: 'ทหาร', emoji: '🪖' }, { letter: 'น', word: 'หนู', emoji: '🐁' },
+            { letter: 'บ', word: 'ใบไม้', emoji: '🍃' }, { letter: 'ป', word: 'ปลา', emoji: '🐟' },
+            { letter: 'ผ', word: 'ผึ้ง', emoji: '🐝' }, { letter: 'พ', word: 'พาน', emoji: '🏆' },
+            { letter: 'ม', word: 'ม้า', emoji: '🐴' }, { letter: 'ย', word: 'ยักษ์', emoji: '👹' },
+            { letter: 'ร', word: 'เรือ', emoji: '🚤' }, { letter: 'ล', word: 'ลิง', emoji: '🐒' },
+            { letter: 'ว', word: 'แหวน', emoji: '💍' }, { letter: 'ส', word: 'เสือ', emoji: '🐯' },
+            { letter: 'ห', word: 'หีบ', emoji: '📦' }, { letter: 'อ', word: 'อ่าง', emoji: '🛁' }
+        ];
+
+        const TOTAL_PAIRS = 6;
+        const GAME_TIME = 60; 
+        
+        let gameState = {
+            deck: [], flippedCards: [], matchedPairs: 0, score: 0,
+            isPlaying: false, isPaused: false, isBusy: false,
+            timeLeft: GAME_TIME, timerInterval: null
+        };
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function createDeck() {
+            let deck = [];
+            const colors = ['#ffadad', '#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#a0c4ff', '#bdb2ff', '#ffc6ff'];
+            shuffle(colors);
+            
+            let pairs = [...allPairs];
+            shuffle(pairs);
+            let selected = pairs.slice(0, TOTAL_PAIRS);
+
+            selected.forEach((p, i) => {
+                const color = colors[i % colors.length];
+                deck.push({ id: i+'-A', pairId: i, type: 'letter', content: p.letter, color: color, isFlipped: false, isMatched: false });
+                deck.push({ id: i+'-B', pairId: i, type: 'picture', emoji: p.emoji, word: p.word, color: color, isFlipped: false, isMatched: false });
+            });
+            shuffle(deck);
+            return deck;
+        }
+
+        const timerDisplay = document.getElementById('timer-display');
+        const timerBox = document.getElementById('timer-box');
+        
+        function startTimer() {
+            if (gameState.timerInterval) clearInterval(gameState.timerInterval);
+            timerDisplay.innerText = gameState.timeLeft;
+            timerBox.classList.remove('bg-red-200', 'border-red-500', 'animate-pulse');
+            
+            gameState.timerInterval = setInterval(() => {
+                if(gameState.isPaused || !gameState.isPlaying) return;
+                
+                gameState.timeLeft--;
+                timerDisplay.innerText = gameState.timeLeft;
+                
+                if(gameState.timeLeft <= 10 && gameState.timeLeft > 0) {
+                    playSound('tick');
+                    timerBox.classList.add('bg-red-200', 'border-red-500', 'animate-pulse');
+                }
+
+                if (gameState.timeLeft <= 0) {
+                    handleTimeOut();
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(gameState.timerInterval);
+        }
+
+        function handleTimeOut() {
+            stopTimer();
+            gameState.isPlaying = false;
+            playSound('lose');
+            showModal('lose-modal');
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen-overlay').forEach(el => {
+                if(el.id !== 'settings-modal') el.classList.add('screen-hidden');
+            });
+            document.getElementById('game-container').style.display = 'none';
+            if(id) document.getElementById(id).classList.remove('screen-hidden');
+        }
+
+        function showModal(id) {
+            initAudio();
+            document.getElementById(id).classList.remove('screen-hidden');
+        }
+        function hideModal(id) {
+            document.getElementById(id).classList.add('screen-hidden');
+        }
+
+        function startGame() {
+            homeBgmAudio.pause();
+            homeBgmAudio.currentTime = 0;
+            
+            hideModal('win-modal');
+            hideModal('lose-modal');
+            hideModal('pause-modal');
+            hideModal('rules-modal');
+            
+            gameState = {
+                deck: createDeck(), flippedCards: [], matchedPairs: 0, score: 0,
+                isPlaying: true, isPaused: false, isBusy: false,
+                timeLeft: GAME_TIME, timerInterval: null
+            };
+            
+            document.getElementById('score').innerText = '0';
+            timerDisplay.innerText = GAME_TIME;
+            timerBox.classList.remove('bg-red-200', 'border-red-500', 'animate-pulse');
+            
+            renderBoard();
+            
+            showScreen(null); 
+            document.getElementById('game-container').style.display = 'flex';
+            startTimer();
+            
+            initAudio();
+        }
+
+        function pauseGame() {
+            if(!gameState.isPlaying || gameState.isPaused) return;
+            gameState.isPaused = true;
+            showModal('pause-modal');
+        }
+
+        function resumeGame() {
+            gameState.isPaused = false;
+            hideModal('pause-modal');
+        }
+
+        function confirmRestart() {
+            if(confirm('ต้องการเริ่มเกมใหม่ใช่หรือไม่?')) {
+                stopTimer();
+                hideModal('pause-modal');
+                startGame();
+            }
+        }
+
+        function confirmHome() {
+            if(gameState.isPlaying && !gameState.isPaused) pauseGame();
+            if(confirm('ต้องการกลับไปหน้าหลักใช่หรือไม่?')) {
+                goHome();
+            }
+        }
+
+        function goHome() {
+            stopTimer();
+            gameState.isPlaying = false;
+            bgmAudio.pause();
+            bgmAudio.currentTime = 0;
+            hideModal('pause-modal');
+            hideModal('win-modal');
+            hideModal('lose-modal');
+            showScreen('home-screen');
+            initAudio();
+        }
+
+        const boardEl = document.getElementById('board');
+        
+        function renderBoard() {
+            boardEl.innerHTML = '';
+            gameState.deck.forEach((card, index) => {
+                const el = document.createElement('div');
+                el.className = `card-container ${card.isFlipped ? 'flipped' : ''} ${card.isMatched ? 'matched' : ''}`;
+                el.onclick = () => handleCardClick(index);
+                
+                let content = card.type === 'letter' 
+                    ? `<div class="letter-text">${card.content}</div>`
+                    : `<div class="picture-emoji">${card.emoji}</div><div class="picture-word">${card.word}</div>`;
+
+                el.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-face card-back"></div>
+                        <div class="card-face card-front" style="background-color: ${card.color};">${content}</div>
+                    </div>
+                `;
+                boardEl.appendChild(el);
+            });
+        }
+
+        function handleCardClick(idx) {
+            if (gameState.isBusy || !gameState.isPlaying || gameState.isPaused || 
+                gameState.deck[idx].isFlipped || gameState.deck[idx].isMatched) return;
+
+            playSound('flip');
+            gameState.deck[idx].isFlipped = true;
+            gameState.flippedCards.push(idx);
+            updateCardUI(idx);
+
+            if (gameState.flippedCards.length === 2) {
+                gameState.isBusy = true;
+                const [idx1, idx2] = gameState.flippedCards;
+                
+                if (gameState.deck[idx1].pairId === gameState.deck[idx2].pairId) {
+                    handleMatch(idx1, idx2);
+                } else {
+                    handleMismatch(idx1, idx2);
+                }
+            }
+        }
+
+        function updateCardUI(idx) {
+            const el = boardEl.children[idx];
+            if (gameState.deck[idx].isFlipped) el.classList.add('flipped');
+            else el.classList.remove('flipped');
+            
+            if (gameState.deck[idx].isMatched) el.classList.add('matched');
+        }
+
+        function handleMatch(idx1, idx2) {
+            setTimeout(() => {
+                playSound('match');
+                gameState.deck[idx1].isMatched = true;
+                gameState.deck[idx2].isMatched = true;
+                updateCardUI(idx1); updateCardUI(idx2);
+                
+                createParticles(boardEl.children[idx1].getBoundingClientRect());
+                createParticles(boardEl.children[idx2].getBoundingClientRect());
+
+                gameState.score += 10;
+                document.getElementById('score').innerText = gameState.score;
+                
+                gameState.matchedPairs++;
+                gameState.flippedCards = [];
+                gameState.isBusy = false;
+
+                if (gameState.matchedPairs === TOTAL_PAIRS) {
+                    setTimeout(gameWin, 500);
+                }
+            }, 300);
+        }
+
+        function handleMismatch(idx1, idx2) {
+            setTimeout(() => {
+                playSound('mismatch');
+                gameState.deck[idx1].isFlipped = false;
+                gameState.deck[idx2].isFlipped = false;
+                updateCardUI(idx1); updateCardUI(idx2);
+                
+                gameState.flippedCards = [];
+                gameState.isBusy = false;
+            }, 1000);
+        }
+
+        function gameWin() {
+            stopTimer();
+            gameState.isPlaying = false;
+            playSound('win');
+            
+            const timeBonus = gameState.timeLeft * 2;
+            const total = gameState.score + timeBonus;
+            
+            document.getElementById('final-score').innerText = gameState.score;
+            document.getElementById('final-time').innerText = gameState.timeLeft + ' วิ';
+            document.getElementById('total-score').innerText = total;
+
+            let stars = gameState.timeLeft > 30 ? 3 : (gameState.timeLeft > 10 ? 2 : 1);
+            const starsContainer = document.getElementById('stars-container');
+            starsContainer.innerHTML = '';
+            for(let i=0; i<3; i++) {
+                starsContainer.innerHTML += `<span style="opacity: ${i < stars ? '1' : '0.3'}; filter: ${i < stars ? 'none' : 'grayscale(1)'}">⭐</span>`;
+            }
+
+            showModal('win-modal');
+            startConfetti();
+            setTimeout(stopConfetti, 3000); 
+        }
+
+        const canvas = document.getElementById('fx-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let animId;
+
+        function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function createParticles(rect) {
+            const cx = rect.left + rect.width/2, cy = rect.top + rect.height/2;
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x: cx, y: cy,
+                    vx: (Math.random()-0.5)*10, vy: (Math.random()-0.5)*10,
+                    size: Math.random()*5+3, life: 1, type: 'star'
+                });
+            }
+            if(!animId) loopParticles();
+        }
+
+        function startConfetti() {
+            for(let i=0; i<50; i++) {
+                particles.push({
+                    x: Math.random()*canvas.width, y: -20,
+                    vx: (Math.random()-0.5)*5, vy: Math.random()*3+2,
+                    size: Math.random()*8+4, color: `hsl(${Math.random()*360},100%,70%)`,
+                    life: 2, spin: Math.random()*360, spinSpeed: (Math.random()-0.5)*10, type: 'confetti'
+                });
+            }
+            if(!animId) loopParticles();
+        }
+        function stopConfetti() { particles = particles.filter(p => p.type !== 'confetti'); }
+
+        function loopParticles() {
+            ctx.clearRect(0,0, canvas.width, canvas.height);
+            let active = false;
+            for(let i=particles.length-1; i>=0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy;
+                
+                if(p.type === 'star') {
+                    p.life -= 0.03;
+                    if(p.life > 0) {
+                        active = true;
+                        ctx.fillStyle = '#FFD700';
+                        ctx.globalAlpha = p.life;
+                        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+                        ctx.globalAlpha = 1;
+                    } else particles.splice(i,1);
+                } else if(p.type === 'confetti') {
+                    p.life -= 0.01;
+                    if(p.life > 0 && p.y < canvas.height+20) {
+                        active = true;
+                        p.spin += p.spinSpeed;
+                        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.spin*Math.PI/180);
+                        ctx.fillStyle = p.color; ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size); ctx.restore();
+                    } else particles.splice(i,1);
+                }
+            }
+            if(active) animId = requestAnimationFrame(loopParticles);
+            else animId = null;
+        }
+
+        showScreen('home-screen');
+    </script>
+</body>
+</html>
